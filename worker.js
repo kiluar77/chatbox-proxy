@@ -12,7 +12,9 @@ export default {
 
     const body = await request.json();
 
-    // Превращаем массив content в обычную строку для Cloudflare
+    // Отключаем потоковую передачу, чтобы не было ошибки finish_reason
+    body.stream = false;
+
     if (Array.isArray(body.messages)) {
       body.messages = body.messages.map((msg) => {
         if (Array.isArray(msg.content)) {
@@ -37,7 +39,7 @@ export default {
     return new Response(response.body, {
       status: response.status,
       headers: {
-        'Content-Type': response.headers.get('Content-Type') || 'application/json',
+        'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': '*',
       },
     });
