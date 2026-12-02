@@ -13,7 +13,7 @@ export default {
     try {
       const rawText = await request.text();
       if (!rawText) {
-        return new Response(JSON.stringify({ error: { message: 'Worker alive, waiting for POST body' } }), {
+        return new Response(JSON.stringify({ error: { message: 'Worker alive' } }), {
           status: 200,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
@@ -33,13 +33,16 @@ export default {
         });
       }
 
+      const authHeader = (request.headers.get('Authorization') || '').trim();
       const url = 'https://cloudflare.com';
 
       const response = await fetch(url, {
         method: 'POST',
         headers: {
-          'Authorization': request.headers.get('Authorization') || '',
+          'Authorization': authHeader,
           'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'User-Agent': 'Cloudflare-Worker-Proxy/1.0',
         },
         body: JSON.stringify(body),
       });
@@ -49,7 +52,9 @@ export default {
       try {
         data = JSON.parse(respText);
       } catch {
-        return new Response(JSON.stringify({ error: { message: 'Cloudflare non-JSON: ' + respText.slice(0, 200) } }), {
+        return new Response(JSON.stringify({
+          error: { message: `Cloudflare HTTP ${response.status}: ${respText.slice(0, 300)}` }
+        }), {
           status: 502,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
