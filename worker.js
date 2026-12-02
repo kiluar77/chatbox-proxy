@@ -1,5 +1,5 @@
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const corsHeaders = {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -21,7 +21,6 @@ export default {
 
       const body = JSON.parse(rawText);
       const isStream = body.stream !== false;
-      body.stream = false;
 
       if (Array.isArray(body.messages)) {
         body.messages = body.messages.map((msg) => {
@@ -33,46 +32,16 @@ export default {
         });
       }
 
-      const authHeader = (request.headers.get('Authorization') || '').trim();
-      const url = 'https://cloudflare.com';
-
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Authorization': authHeader,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'User-Agent': 'Cloudflare-Worker-Proxy/1.0',
-        },
-        body: JSON.stringify(body),
+      const aiResponse = await env.AI.run(body.model, {
+        messages: body.messages,
       });
 
-      const respText = await response.text();
-      let data;
-      try {
-        data = JSON.parse(respText);
-      } catch {
-        return new Response(JSON.stringify({
-          error: { message: `Cloudflare HTTP ${response.status}: ${respText.slice(0, 300)}` }
-        }), {
-          status: 502,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-
-      if (!response.ok) {
-        return new Response(JSON.stringify(data), {
-          status: response.status,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-
-      const content = data.choices?.[0]?.message?.content || '';
+      const content = aiResponse.response || aiResponse.choices?.[0]?.message?.content || '';
 
       if (isStream) {
-        const id = data.id || 'chatcmpl-' + Date.now();
-        const created = data.created || Math.floor(Date.now() / 1000);
-        const model = data.model || body.model;
+        const id = 'chatcmpl-' + Date.now();
+        const created = Math.floor(Date.now() / 1000);
+        const model = body.model;
 
         const chunk1 = {
           id,
@@ -102,11 +71,13 @@ export default {
         });
       }
 
-      if (data.choices?.[0]) {
-        data.choices[0].finish_reason = 'stop';
-      }
-
-      return new Response(JSON.stringify(data), {
+      return new Response(JSON.stringify({
+        id: 'chatcmpl-' + Date.now(),
+        object: 'chat.completion',
+        created: Math.floor(Date.now() / 1000),
+        model: body.model,
+        choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      }), {
         status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
