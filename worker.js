@@ -21,19 +21,34 @@ export default {
 
       const body = JSON.parse(rawText);
 
+      // 1. Очищаем messages от null и приводим все content к строке
       if (Array.isArray(body.messages)) {
-        body.messages = body.messages.map((msg) => {
-          if (Array.isArray(msg.content)) {
-            const textPart = msg.content.find((p) => p.type === 'text');
-            return { ...msg, content: textPart ? textPart.text : '' };
-          }
-          return msg;
-        });
+        body.messages = body.messages
+          .map((msg) => {
+            let text = '';
+            if (Array.isArray(msg.content)) {
+              const textPart = msg.content.find((p) => p.type === 'text');
+              text = textPart?.text || '';
+            } else if (typeof msg.content === 'string') {
+              text = msg.content;
+            }
+            return {
+              role: msg.role,
+              content: text,
+            };
+          })
+          // Удаляем пустые сообщения (кроме последнего), чтобы не ломать контекст
+          .filter((msg, idx, arr) => msg.content.trim() !== '' || idx === arr.length - 1);
       }
 
-      const aiResponse = await env.AI.run(body.model, {
+      // 2. Передаем параметры генерации из Chatbox (лимит токенов и температуру)
+      const aiPayload = {
         messages: body.messages,
-      });
+        max_tokens: body.max_tokens || 2048,
+        temperature: body.temperature ?? 0.2,
+      };
+
+      const aiResponse = await env.AI.run(body.model, aiPayload);
 
       const rawContent = aiResponse.response ?? aiResponse.choices?.[0]?.message?.content ?? '';
       const content = typeof rawContent === 'string' ? rawContent : JSON.stringify(rawContent);
