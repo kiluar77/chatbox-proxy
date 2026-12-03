@@ -35,7 +35,8 @@ export default {
         messages: body.messages,
       });
 
-      const content = aiResponse.response || aiResponse.choices?.[0]?.message?.content || '';
+      const rawContent = aiResponse.response ?? aiResponse.choices?.[0]?.message?.content ?? '';
+      const content = typeof rawContent === 'string' ? rawContent : JSON.stringify(rawContent);
 
       return new Response(
         JSON.stringify({
